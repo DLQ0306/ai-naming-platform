@@ -1,0 +1,14 @@
+{
+  "name": "ai-naming-platform",
+  "version": "1.0.0",
+  "description": "AI 起名平台：多模型切换、SSE 流式输出、Supabase 保存历史",
+  "main": "api/name.js",
+  "scripts": {
+    "dev": "vercel dev",
+    "start": "node api/name.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "dotenv": "^16.4.5"
+  }
+}

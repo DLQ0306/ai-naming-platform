@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 起名平台</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f5f6f8;
+      color: #222;
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 24px; text-align: center; margin-bottom: 6px; }
+    .sub { text-align: center; color: #888; font-size: 13px; margin-bottom: 24px; }
+    .card {
+      background: #fff; border-radius: 12px; padding: 20px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.06);
+    }
+    .row { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    label { font-size: 14px; color: #555; margin-bottom: 6px; display: block; }
+    select, textarea {
+      width: 100%; border: 1px solid #ddd; border-radius: 8px;
+      padding: 10px 12px; font-size: 15px; outline: none; background: #fff;
+    }
+    select { max-width: 260px; }
+    textarea { resize: vertical; min-height: 72px; }
+    select:focus, textarea:focus { border-color: #4a90d9; }
+    .field-model { flex: 1; }
+    button {
+      background: #4a90d9; color: #fff; border: none; border-radius: 8px;
+      padding: 12px 20px; font-size: 15px; cursor: pointer; width: 100%;
+    }
+    button:disabled { background: #a9c8e8; cursor: not-allowed; }
+    .result {
+      margin-top: 20px; background: #f0f5fa; border-radius: 10px;
+      padding: 16px; min-height: 120px; white-space: pre-wrap; line-height: 1.7;
+      font-size: 15px;
+    }
+    .placeholder { color: #999; }
+    .err { color: #d9534f; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>AI 起名平台</h1>
+    <p class="sub">选择模型，输入需求，流式生成 3 组名字及寓意</p>
+    <div class="card">
+      <div class="row">
+        <div class="field-model">
+          <label for="model">选择模型</label>
+          <select id="model">
+            <option value="doubao">豆包（火山方舟）</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="qwen">通义千问</option>
+            <option value="kimi">Kimi（月之暗面）</option>
+          </select>
+        </div>
+      </div>
+      <label for="requirement">起名需求</label>
+      <textarea id="requirement" placeholder="例如：男孩、国风、简约，希望寓意阳光坚强"></textarea>
+      <div style="height:16px"></div>
+      <button id="submit">开始起名</button>
+      <div class="result" id="result"><span class="placeholder">起名结果会在这里逐字显示…</span></div>
+    </div>
+  </div>
+
+  <script>
+    const btn = document.getElementById('submit');
+    const result = document.getElementById('result');
+    const modelSel = document.getElementById('model');
+    const reqInput = document.getElementById('requirement');
+
+    btn.addEventListener('click', async () => {
+      const requirement = reqInput.value.trim();
+      if (!requirement) {
+        result.innerHTML = '<span class="err">请先输入起名需求</span>';
+        return;
+      }
+      btn.disabled = true;
+      result.innerHTML = '';
+      let text = '';
+
+      try {
+        const resp = await fetch('/api/name', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ requirement, model: modelSel.value }),
+        });
+
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          result.innerHTML = `<span class="err">${err.error || '请求失败'}</span>`;
+          btn.disabled = false;
+          return;
+        }
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          for (const line of decoder.decode(value, { stream: true }).split('\n')) {
+            const t = line.trim();
+            if (!t.startsWith('data:')) continue;
+            const data = t.slice(5).trim();
+            if (data === '[DONE]') continue;
+            try {
+              const json = JSON.parse(data);
+              if (json.delta) {
+                text += json.delta;
+                result.textContent = text;
+              }
+            } catch {}
+          }
+        }
+        if (!text) result.innerHTML = '<span class="placeholder">本次没有返回内容，请检查模型密钥是否配置正确。</span>';
+      } catch (e) {
+        result.innerHTML = `<span class="err">网络错误：${e.message}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
